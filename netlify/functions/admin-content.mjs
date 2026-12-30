@@ -25,6 +25,33 @@ const texto = (v, max) => typeof v === "string" && v.trim().length > 0 && v.leng
 const idiomas = (o, campos) =>
   o && ["es", "en"].every((l) => o[l] && campos.every((c) => texto(o[l][c], 4000)));
 
+// Valores que entiende la pagina de logros. No son texto libre: cada uno tiene
+// clave de traduccion en src/propuesta/textos.js y clase en veb.css. Con
+// cualquier otra cosa la tarjeta muestra la clave cruda. El panel ya los ofrece
+// como desplegables; esto cubre el caso de que alguien llame a la funcion
+// directamente.
+const TIPOS = ["premio", "congreso", "reco"];
+const PRIMEROS = ["latam", "mundo"];
+
+function validarLogro(e, n) {
+  if (e.anio != null && e.anio !== "" && !/^\d{4}$/.test(e.anio))
+    return `Entrada ${n}: el año tiene que ser de 4 cifras.`;
+  if (e.tipo != null && e.tipo !== "" && !TIPOS.includes(e.tipo))
+    return `Entrada ${n}: tipo desconocido (${TIPOS.join(", ")}).`;
+  if (e.primero != null && e.primero !== "" && !PRIMEROS.includes(e.primero))
+    return `Entrada ${n}: "destacar" desconocido (${PRIMEROS.join(", ")}).`;
+  if (e.lugar != null) {
+    if (typeof e.lugar !== "object" || Array.isArray(e.lugar))
+      return `Entrada ${n}: el lugar tiene que traer es/en.`;
+    for (const l of ["es", "en"]) {
+      const v = e.lugar[l];
+      if (v != null && (typeof v !== "string" || v.length > 120))
+        return `Entrada ${n}: lugar en ${l} inválido.`;
+    }
+  }
+  return null;
+}
+
 function validar(coleccion, datos) {
   if (!Array.isArray(datos)) return "Se esperaba una lista.";
   if (datos.length > 200) return "Demasiadas entradas.";
@@ -40,6 +67,10 @@ function validar(coleccion, datos) {
       return `Entrada ${n}: el link de Instagram no parece válido.`;
     const campos = coleccion === "achievements" ? ["title", "description"] : ["title", "text", "cta"];
     if (!idiomas(e, campos)) return `Entrada ${n}: faltan textos en español o en inglés.`;
+    if (coleccion === "achievements") {
+      const problema = validarLogro(e, n);
+      if (problema) return problema;
+    }
   }
   return null;
 }

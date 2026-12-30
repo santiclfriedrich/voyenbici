@@ -27,6 +27,41 @@ const COLECCIONES = [
   { id: "stats", nombre: "Números de la portada", conImagen: false, campos: [] },
 ];
 
+// Los logros tienen, ademas de los textos, campos que usa la pagina rediseñada
+// para ordenarlos y etiquetarlos (ver src/pages/Achievements.jsx).
+//
+// IMPORTANTE: estos valores NO son texto libre. Cada uno tiene una clave de
+// traduccion en src/propuesta/textos.js y una clase en veb.css. Si se escribe
+// cualquier otra cosa, la tarjeta muestra la clave cruda (t() devuelve la clave
+// cuando no la encuentra) y se pierde el color de la etiqueta. Por eso van como
+// desplegables y el servidor los vuelve a validar.
+const TIPOS = [
+  { v: "premio", label: "Premio" },
+  { v: "congreso", label: "Congreso" },
+  { v: "reco", label: "Reconocimiento" },
+];
+
+// Un logro con "primero" sale destacado arriba de todo, fuera de la linea de
+// tiempo por año. Vacio = va con los demas, agrupado por su año.
+const PRIMEROS = [
+  { v: "", label: "No destacar" },
+  { v: "latam", label: "Primeros en América Latina" },
+  { v: "mundo", label: "Primeros en el mundo" },
+];
+
+// Saca las claves que quedaron vacias para no ensuciar el JSON con
+// "primero": "" o 'lugar: {es:"",en:""}'. La pagina ya trata el campo ausente
+// y el vacio igual, asi que esto es prolijidad, no comportamiento.
+const limpiar = (datos) =>
+  datos.map((e) => {
+    const out = { ...e };
+    for (const k of ["anio", "tipo", "primero", "instagram"]) {
+      if (!out[k]) delete out[k];
+    }
+    if (out.lugar && !out.lugar.es && !out.lugar.en) delete out.lugar;
+    return out;
+  });
+
 const ANCHO_MAX = 1600;
 
 // Redimensiona en el navegador: el archivo pesado nunca se sube.
@@ -51,7 +86,13 @@ function redimensionar(file) {
 const vacio = (col) => {
   if (col.id === "stats") return { number: "", es: "", en: "" };
   const porIdioma = () => Object.fromEntries(col.campos.map((c) => [c.k, ""]));
-  return { image: "", instagram: "", es: porIdioma(), en: porIdioma() };
+  const base = { image: "", instagram: "", es: porIdioma(), en: porIdioma() };
+  // Sin esto un logro cargado desde el panel salia publicado sin año, sin tipo
+  // y sin lugar, y la pagina rediseñada lo mandaba al grupo "Otros".
+  if (col.id === "achievements") {
+    return { ...base, anio: String(new Date().getFullYear()), tipo: "premio", primero: "", lugar: { es: "", en: "" } };
+  }
+  return base;
 };
 
 export default function Admin() {
@@ -100,7 +141,7 @@ export default function Admin() {
       const r = await fetch(`/api/admin-content?collection=${colId}`, {
         method: "PUT",
         headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
-        body: JSON.stringify({ datos, sha }),
+        body: JSON.stringify({ datos: limpiar(datos), sha }),
       });
       const j = await r.json();
       if (r.status === 401) { salir(); setError(j.error); return; }
@@ -195,6 +236,18 @@ export default function Admin() {
                         </div>
                       </div>
                       <Campo label="Link de Instagram (opcional)" valor={entrada.instagram || ""} onChange={(v) => actualizar(i, (e) => ({ ...e, instagram: v }))} />
+
+                      {col.id === "achievements" && (
+                        <div className="grid gap-3 sm:grid-cols-3">
+                          <Campo label="Año" valor={entrada.anio || ""}
+                            onChange={(v) => actualizar(i, (e) => ({ ...e, anio: v.replace(/\D/g, "").slice(0, 4) }))} />
+                          <Selector label="Tipo" opciones={TIPOS} valor={entrada.tipo || "premio"}
+                            onChange={(v) => actualizar(i, (e) => ({ ...e, tipo: v }))} />
+                          <Selector label="Destacar" opciones={PRIMEROS} valor={entrada.primero || ""}
+                            onChange={(v) => actualizar(i, (e) => ({ ...e, primero: v }))} />
+                        </div>
+                      )}
+
                       <div className="mt-4 grid gap-5 md:grid-cols-2">
                         {["es", "en"].map((lang) => (
                           <fieldset key={lang} className="rounded border-[1px] border-[#E7EFFA] bg-[#FAFCFE] p-3">
@@ -206,6 +259,10 @@ export default function Admin() {
                                 valor={entrada[lang]?.[c.k] || ""}
                                 onChange={(v) => actualizar(i, (e) => ({ ...e, [lang]: { ...e[lang], [c.k]: v } }))} />
                             ))}
+                            {col.id === "achievements" && (
+                              <Campo label="Lugar (opcional)" valor={entrada.lugar?.[lang] || ""}
+                                onChange={(v) => actualizar(i, (e) => ({ ...e, lugar: { ...e.lugar, [lang]: v } }))} />
+                            )}
                           </fieldset>
                         ))}
                       </div>
@@ -238,6 +295,18 @@ const BotonChico = ({ children, peligro, titulo, ...p }) => (
     className={`h-7 w-7 rounded border text-sm leading-none disabled:opacity-30 ${peligro ? "border-[#E3B9B6] text-[#C1272D] hover:bg-[#FDEDEC]" : "border-[#DDE5EF] text-[#47586E] hover:bg-[#F4F7FB]"}`}>
     {children}
   </button>
+);
+
+const Selector = ({ label, valor, onChange, opciones }) => (
+  <label className="mb-3 block text-sm">
+    <span className="mb-1 block font-medium text-[#47586E]">{label}</span>
+    <select value={valor} onChange={(e) => onChange(e.target.value)}
+      className="w-full rounded border-[1px] border-[#C9D0DA] bg-white px-3 py-2 text-[#16202E] focus:border-[#0054BE] focus:outline-none">
+      {opciones.map((o) => (
+        <option key={o.v} value={o.v}>{o.label}</option>
+      ))}
+    </select>
+  </label>
 );
 
 const Campo = ({ label, valor, onChange, tipo = "input" }) => (
