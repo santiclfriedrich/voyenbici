@@ -1,6 +1,17 @@
-# Solo se declara la carpeta de funciones. A proposito no se define build ni
-# publish: el sitio hoy se publica desde el dist/ versionado y no conviene
-# cambiar ese comportamiento sin querer.
+# El sitio se compila en Netlify. Esto es imprescindible y no es opcional:
+# los JSON de data/ se consumen con `import` (ver src/components/UI/StatsBar.jsx),
+# asi que Vite los hornea dentro del bundle AL COMPILAR. Si Netlify publicara el
+# dist/ versionado sin buildear, lo que guarda el panel de /admin se commitearia
+# en el repo pero nunca llegaria al sitio publicado.
+[build]
+  command = "npm run build"
+  publish = "dist"
+
+# Fijada a proposito: si Netlify cambia su version por defecto, el deploy se
+# romperia en un momento inesperado y sin relacion con ningun cambio nuestro.
+[build.environment]
+  NODE_VERSION = "22"
+
 [functions]
   directory = "netlify/functions"
   node_bundler = "esbuild"
